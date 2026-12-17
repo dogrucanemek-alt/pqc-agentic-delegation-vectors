@@ -78,10 +78,16 @@ signature, one changed byte in an intermediate, or one wrong `expected`.
 npm install && node generate.mjs                          # writes vectors.json (Node 18+)
 (cd verify-rust && cargo run --release -- ../vectors.json)
 python3 verify.py vectors.json
+node conformance-run.mjs --vectors vectors.json -- node verify-openssl/verify.mjs
 ```
 
 Expected result: `generate.mjs` reproduces `vectors.json` byte for byte (sha256 `977912058c05b6be…`), and
 both verifiers end with `ALL PASS`.
+
+`verify-openssl/` is one more independent implementation, added later. It uses Node's built-in
+`crypto` (OpenSSL) and was written from the -02 text and CONFORMANCE.md. It matches all 12
+cases of `vectors.json`. It reads each case's input only, not the intermediates, so the sabotage
+check above does not cover it; its own is in `verify-openssl/README.md`.
 
 ## Open questions raised on -01: all six are resolved in -02
 
@@ -101,18 +107,24 @@ both verifiers end with `ALL PASS`.
 | `generate-v2.mjs` | Generator (@noble, same versions as v1). Two runs give byte-identical output |
 | `conformance-rust/` | Independent reference verifier in Rust (fips204 0.4.6, ed25519-dalek 2.2.0, own JSON parser and JCS). It was written from the draft text and CONFORMANCE.md only, without reading the generator or the vectors |
 | `conformance-run.mjs` | Runner (Node 18+, no dependencies) for any implementation that reads one case `input` on stdin and prints `{"verdict","code"}` |
+| `verify-openssl/` | Independent verifier on Node's built-in `crypto` (OpenSSL), with its own JSON parser and JCS, written from the -02 text and CONFORMANCE.md |
 | `draft-03-section-conformance.txt` | Proposed "Conformance and Test Vectors" section and editorial corrections for -03 |
 
 ```bash
 npm install && node generate-v2.mjs                         # reproduces vectors-v2.json byte for byte
 (cd conformance-rust && cargo build --release)
 node conformance-run.mjs -- conformance-rust/target/release/pq-agentic-verify
+node conformance-run.mjs --vectors vectors.json --vectors vectors-v2.json -- node verify-openssl/verify.mjs
 ```
 
 Result: **65/65 cases match** (12 from vectors.json plus 53 from vectors-v2.json) between the
 JavaScript generator and the Rust verifier, which share no code. Sabotage check: one wrong
 expected verdict, one changed signature character and one changed grant byte each produce a
 mismatch. To run only the cases whose verdict follows from the -02 text, add `--normative-only`.
+
+`verify-openssl/verify.mjs` matches the same 65/65 cases, and 58/58 with `--normative-only`.
+Sabotage check on temporary copies: one changed signature character, one changed grant byte, and
+one wrong `expected` each produce a mismatch.
 
 ### Corrections to -02 found while building the suite
 
